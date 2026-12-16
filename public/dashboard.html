@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard - SHERAA PROXY</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090711;color:white;font-family:Arial,sans-serif}
+main{width:min(850px,92%);margin:35px auto}
+header{display:flex;justify-content:space-between;align-items:center}
+a{color:#c4b5fd;text-decoration:none}
+.card{background:#151220;border:1px solid #302541;border-radius:15px;padding:22px;margin-top:20px}
+.muted{color:#aaa4bd}
+.status{font-weight:bold;color:#fbbf24}
+button{padding:13px 20px;border:0;border-radius:9px;background:#8b5cf6;color:white;font-weight:bold;margin:8px 8px 0 0}
+button.secondary{background:#302541}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <h2>SHERAA <span style="color:#a78bfa">PROXY</span></h2>
+ <a href="#" id="logout">Logout</a>
+</header>
+
+<h1>Dashboard</h1>
+<p class="muted">Selamat datang di dashboard SHERAA PROXY.</p>
+
+<div class="card">
+ <h3>Informasi Akun</h3>
+ <p class="muted">Email</p>
+ <div id="email">Memuat...</div>
+ <p class="muted">Status Langganan</p>
+ <div id="status" class="status">Memeriksa...</div>
+ <p class="muted">Masa Aktif Hingga</p>
+ <div id="expiry">-</div>
+</div>
+
+<div class="card">
+ <h3>Akses Layanan</h3>
+ <p class="muted" id="description">Memeriksa status akses...</p>
+ <button id="generator" hidden>BUKA IP GENERATOR</button>
+ <button class="secondary" onclick="location.href='/packages.html'">PILIH / PERPANJANG PAKET</button>
+</div>
+<div class="card">
+ <h3>Riwayat Transaksi</h3>
+ <div id="history" class="muted">Memuat riwayat...</div>
+</div>
+<div id="error" class="muted"></div>
+</main>
+
+<script>
+async function loadHistory(){
+ const root=document.getElementById('history');
+ try{
+  const response=await fetch('/api/my-orders',{credentials:'same-origin',cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok) throw new Error(data.message||'Gagal memuat riwayat');
+
+  if(!data.orders.length){
+   root.textContent='Belum ada transaksi.';
+   return;
+  }
+
+  root.replaceChildren();
+  data.orders.forEach(order=>{
+   const item=document.createElement('div');
+   item.style.cssText='padding:14px 0;border-bottom:1px solid #302541';
+
+   const name=document.createElement('strong');
+   name.textContent=order.packageName;
+
+   const detail=document.createElement('p');
+   detail.className='muted';
+   detail.textContent='Rp '+Number(order.amount).toLocaleString('id-ID');
+
+   const date=document.createElement('p');
+   date.className='muted';
+   date.textContent=new Date(order.createdAt).toLocaleString('id-ID');
+
+   const status=document.createElement('p');
+   status.style.fontWeight='bold';
+   status.style.color=order.status==='approved'?'#86efac':
+     order.status==='pending'?'#fbbf24':'#fca5a5';
+   status.textContent=order.status==='approved'?'DISETUJUI':
+     order.status==='pending'?'MENUNGGU PEMBAYARAN':'DITOLAK';
+
+   item.append(name,detail,date,status);
+   root.append(item);
+  });
+ }catch(error){
+  root.textContent=error.message;
+ }
+}
+
+async function loadDashboard(){
+ try{
+  const response=await fetch('/api/me',{credentials:'same-origin'});
+  const data=await response.json();
+
+  if(!response.ok){
+   location.href='/login.html';
+   return;
+  }
+
+  const user=data.user;
+  document.getElementById('email').textContent=user.email||'-';
+
+  const expiry=user.activeUntil;
+  const active=Boolean(data.active);
+
+  document.getElementById('status').textContent=
+   active?'AKTIF':'BELUM AKTIF / KEDALUWARSA';
+
+  document.getElementById('status').style.color=
+   active?'#86efac':'#fbbf24';
+
+  document.getElementById('expiry').textContent=
+   expiry?new Date(expiry).toLocaleString('id-ID'):'Belum berlangganan';
+
+  document.getElementById('description').textContent=
+   active?'Langganan aktif. Anda dapat menggunakan IP Generator.':
+   'Akses generator belum tersedia. Silakan pilih paket atau tunggu persetujuan admin.';
+
+  const generator=document.getElementById('generator');
+  generator.hidden=!active;
+  generator.addEventListener('click',()=>location.href='/generator.html');
+
+ }catch(error){
+  document.getElementById('error').textContent='Gagal memuat dashboard: '+error.message;
+ }
+}
+
+document.getElementById('logout').addEventListener('click',async e=>{
+ e.preventDefault();
+ await fetch('/api/logout',{method:'POST',credentials:'same-origin'});
+ location.href='/login.html';
+});
+
+loadDashboard();\nloadHistory();
+</script>
+</body>
+</html>

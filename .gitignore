@@ -1,3 +1,5 @@
 .env
 node_modules/
 *.log
+data/database.json
+data/.session-secret

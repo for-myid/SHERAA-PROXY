@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paket - SHERAA PROXY</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090711;color:#fff;font-family:Arial,sans-serif}
+main{width:min(900px,92%);margin:35px auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h2{margin:0}
+a{color:#c4b5fd;text-decoration:none}
+.sub{color:#aaa4bd;line-height:1.6}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:15px;margin-top:25px}
+.card{background:#151220;border:1px solid #302541;border-radius:15px;padding:22px}
+.card h3{margin-top:0}
+.price{font-size:25px;font-weight:bold;color:#c4b5fd}
+button{width:100%;padding:13px;border:0;border-radius:9px;background:#8b5cf6;color:white;font-weight:bold;margin-top:15px}
+button:disabled{opacity:.5}
+.panel{background:#151220;border:1px solid #302541;border-radius:13px;padding:20px;margin-top:20px;line-height:1.7;white-space:pre-wrap}
+#message{margin-top:15px;color:#c4b5fd;line-height:1.6}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <h2>SHERAA <span style="color:#a78bfa">PROXY</span></h2>
+ <a href="#" id="logout">Logout</a>
+</header>
+
+<h1>Pilih Paket</h1>
+<p class="sub">Pilih durasi akses sesuai kebutuhan Anda.</p>
+
+<div id="packages" class="grid">Memuat paket...</div>
+<div id="payment" class="panel" hidden></div>
+<div id="message"></div>
+</main>
+
+<script>
+const packageArea=document.getElementById('packages');
+const payment=document.getElementById('payment');
+const message=document.getElementById('message');
+
+function rupiah(value){
+ return new Intl.NumberFormat('id-ID',{
+  style:'currency',currency:'IDR',maximumFractionDigits:0
+ }).format(Number(value)||0);
+}
+
+async function load(){
+ try{
+  const me=await fetch('/api/me',{credentials:'same-origin'});
+  if(!me.ok){location.href='/login.html';return}
+
+  const response=await fetch('/api/public');
+  const data=await response.json();
+
+  if(!response.ok)throw new Error(data.message||'Gagal memuat paket');
+
+  packageArea.innerHTML='';
+
+  if(!data.packages||!data.packages.length){
+   packageArea.textContent='Belum ada paket yang tersedia.';
+   return;
+  }
+
+  data.packages.forEach(pack=>{
+   const card=document.createElement('div');
+   card.className='card';
+
+   const title=document.createElement('h3');
+   title.textContent=pack.name;
+
+   const duration=document.createElement('p');
+   duration.textContent=pack.days+' hari akses';
+
+   const price=document.createElement('div');
+   price.className='price';
+   price.textContent=rupiah(pack.price);
+
+   const button=document.createElement('button');
+   button.textContent='Pilih Paket';
+   button.addEventListener('click',()=>order(pack.id,button));
+
+   card.append(title,duration,price,button);
+   packageArea.appendChild(card);
+  });
+
+  if(data.site&&data.site.paymentEnabled===false){
+   payment.hidden=false;
+   payment.textContent='Mode akses gratis sedang aktif. Pilih paket untuk mengaktifkan akses.';
+  }
+ }catch(error){
+  packageArea.textContent=error.message;
+ }
+}
+
+async function order(packageId,button){
+ button.disabled=true;
+ message.textContent='Memproses pesanan...';
+
+ try{
+  const response=await fetch('/api/orders',{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   credentials:'same-origin',
+   body:JSON.stringify({packageId})
+  });
+
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.message||'Pesanan gagal');
+
+  if(data.order){
+   payment.hidden=false;
+   payment.textContent=
+    'Pesanan berhasil dibuat.\n'+
+    'ID Pesanan: '+data.order.id+'\n'+
+    'Jumlah: '+rupiah(data.order.amount)+'\n'+
+    'Status: Menunggu konfirmasi admin.\n\n'+
+    'Silakan ikuti instruksi pembayaran yang diberikan admin.';
+  }else{
+   message.textContent=data.message||'Akses berhasil diaktifkan.';
+   setTimeout(()=>location.href='/dashboard.html',1200);
+  }
+ }catch(error){
+  message.textContent=error.message;
+  button.disabled=false;
+ }
+}
+
+document.getElementById('logout').addEventListener('click',async e=>{
+ e.preventDefault();
+ await fetch('/api/logout',{method:'POST',credentials:'same-origin'});
+ location.href='/login.html';
+});
+
+load();
+</script>
+</body>
+</html>

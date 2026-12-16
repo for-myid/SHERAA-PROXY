@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin - SHERAA PROXY</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090711;color:#fff;font-family:Arial,sans-serif}
+main{width:min(1100px,94%);margin:25px auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font-size:25px}
+h2{font-size:19px}
+a{color:#c4b5fd;text-decoration:none}
+.card{background:#151220;border:1px solid #302541;border-radius:14px;padding:18px;margin:16px 0}
+input,textarea{width:100%;padding:12px;margin:7px 0 13px;background:#090711;border:1px solid #403451;border-radius:8px;color:white}
+textarea{min-height:85px;resize:vertical}
+button{padding:11px 15px;border:0;border-radius:8px;background:#8b5cf6;color:white;font-weight:bold;margin:4px;cursor:pointer}
+button:disabled{opacity:.5}
+.secondary{background:#302541}
+.danger{background:#a33d55}
+table{width:100%;border-collapse:collapse;min-width:600px}
+td,th{text-align:left;padding:11px;border-bottom:1px solid #302541;font-size:13px}
+.tablewrap{overflow-x:auto}
+.muted{color:#aaa4bd;font-size:13px}
+.status{color:#86efac}
+#message{position:sticky;top:0;background:#151220;padding:10px;color:#c4b5fd}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.row input{flex:1;min-width:120px}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <h1>SHERAA <span style="color:#a78bfa">ADMIN</span></h1>
+ <a href="#" id="logout">Logout</a>
+</header>
+
+<div id="message">Memuat panel admin...</div>
+
+<section class="card">
+<h2>Ringkasan</h2>
+<div class="row">
+ <div>Pengguna: <b id="totalUsers">0</b></div>
+ <div>Pesanan: <b id="totalOrders">0</b></div>
+ <div>Disetujui: <b id="approvedOrders">0</b></div>
+ <div>Pendapatan: <b id="totalRevenue">Rp0</b></div>
+ <div>Paket: <b id="totalPackages">0</b></div>
+</div>
+</section>
+
+<section class="card">
+<h2>Pengaturan Website</h2>
+<label>Nama website</label>
+<input id="siteName">
+<label>Bio</label>
+<textarea id="bio"></textarea>
+<label>Caption</label>
+<textarea id="caption"></textarea>
+<label>Peringatan</label>
+<textarea id="warning"></textarea>
+<label>Ketentuan</label>
+<textarea id="terms"></textarea>
+<label>Instruksi pembayaran</label>
+<textarea id="paymentInstructions"></textarea>
+<label><input id="paymentEnabled" type="checkbox" style="width:auto"> Aktifkan pembayaran</label>
+<br>
+<button onclick="saveSettings()">Simpan Pengaturan</button>
+</section>
+
+<section class="card">
+<h2>Kelola Paket</h2>
+<div id="packages" class="tablewrap">Memuat paket...</div>
+</section>
+
+<section class="card">
+<h2>Pesanan Pembayaran</h2>
+<div id="orders" class="tablewrap">Memuat pesanan...</div>
+</section>
+
+<section class="card">
+<h2>Daftar Pengguna</h2>
+<div id="users" class="tablewrap">Memuat pengguna...</div>
+</section>
+</main>
+
+<script>
+let adminData=null;
+
+const message=document.getElementById('message');
+
+function say(text){
+ message.textContent=text;
+}
+
+async function api(url,options={}){
+ const response=await fetch(url,{
+  credentials:'same-origin',
+  ...options,
+  headers:{
+   'Content-Type':'application/json',
+   ...(options.headers||{})
+  }
+ });
+
+ const data=await response.json();
+ if(!response.ok)throw new Error(data.message||'Permintaan gagal');
+ return data;
+}
+
+function el(tag,text){
+ const node=document.createElement(tag);
+ node.textContent=text??'';
+ return node;
+}
+
+function rupiah(value){
+ return new Intl.NumberFormat('id-ID',{
+  style:'currency',currency:'IDR',maximumFractionDigits:0
+ }).format(Number(value)||0);
+}
+
+function date(value){
+ return value?new Date(value).toLocaleString('id-ID'):'Belum aktif';
+}
+
+async function load(){
+ try{
+  const me=await api('/api/me');
+  if(!me.user||me.user.role!=='admin'){
+   location.href='/dashboard.html';
+   return;
+  }
+
+  adminData=await api('/api/admin/data');
+  render();
+  say('Panel admin berhasil dimuat.');
+ }catch(error){
+  say(error.message);
+  if(error.message.includes('login'))location.href='/login.html';
+ }
+}
+
+function render(){
+ const d=adminData;
+ document.getElementById('totalUsers').textContent=d.users.length;
+ document.getElementById('totalOrders').textContent=d.orders.length;
+
+ const approved=d.orders.filter(o=>o.status==='approved');
+ document.getElementById('approvedOrders').textContent=approved.length;
+ document.getElementById('totalRevenue').textContent=
+  rupiah(approved.reduce((total,o)=>total+Number(o.amount||0),0));
+
+ document.getElementById('totalPackages').textContent=d.packages.length;
+
+ const s=d.settings;
+ ['siteName','bio','caption','warning','terms','paymentInstructions'].forEach(key=>{
+  document.getElementById(key).value=s[key]||'';
+ });
+ document.getElementById('paymentEnabled').checked=Boolean(s.paymentEnabled);
+
+ renderPackages();
+ renderOrders();
+ renderUsers();
+}
+
+async function saveSettings(){
+ try{
+  const keys=['siteName','bio','caption','warning','terms','paymentInstructions'];
+  const body={};
+  keys.forEach(k=>body[k]=document.getElementById(k).value);
+  body.paymentEnabled=document.getElementById('paymentEnabled').checked;
+
+  const result=await api('/api/admin/settings',{
+   method:'POST',body:JSON.stringify(body)
+  });
+  say(result.message);
+  await load();
+ }catch(error){say(error.message)}
+}
+
+function renderPackages(){
+ const root=document.getElementById('packages');
+ root.replaceChildren();
+
+ const table=el('table');
+ const head=el('tr');
+ ['Nama','Hari','Harga','Aktif','Aksi'].forEach(x=>head.append(el('th',x)));
+ table.append(head);
+
+ adminData.packages.forEach(p=>{
+  const tr=el('tr');
+  const name=el('td');
+  const nameInput=el('input');nameInput.value=p.name;
+  name.append(nameInput);
+
+  const days=el('td');
+  const daysInput=el('input');daysInput.type='number';daysInput.min='1';daysInput.value=p.days;
+  days.append(daysInput);
+
+  const price=el('td');
+  const priceInput=el('input');priceInput.type='number';priceInput.min='0';priceInput.value=p.price;
+  price.append(priceInput);
+
+  const active=el('td');
+  const activeInput=el('input');activeInput.type='checkbox';activeInput.checked=Boolean(p.active);
+  active.append(activeInput);
+
+  const action=el('td');
+  const save=el('button','Simpan');
+  save.onclick=async()=>{
+   try{
+    const result=await api('/api/admin/packages',{
+     method:'POST',
+     body:JSON.stringify({
+      id:p.id,name:nameInput.value,
+      days:Number(daysInput.value),
+      price:Number(priceInput.value),
+      active:activeInput.checked
+     })
+    });
+    say(result.message);await load();
+   }catch(error){say(error.message)}
+  };
+  action.append(save);
+  tr.append(name,days,price,active,action);
+  table.append(tr);
+ });
+ root.append(table);
+}
+
+function renderOrders(){
+ const root=document.getElementById('orders');
+ root.replaceChildren();
+ const table=el('table');
+ const head=el('tr');
+ ['ID','Pengguna','Paket','Jumlah','Status','Aksi'].forEach(x=>head.append(el('th',x)));
+ table.append(head);
+
+ adminData.orders.forEach(order=>{
+  const user=adminData.users.find(u=>u.id===order.userId);
+  const pack=adminData.packages.find(p=>p.id===order.packageId);
+  const tr=el('tr');
+  [
+   order.id,user?.email||'Tidak ditemukan',
+   pack?.name||'Paket tidak ditemukan',
+   rupiah(order.amount),order.status
+  ].forEach(value=>tr.append(el('td',value)));
+
+  const action=el('td');
+  if(order.status==='pending'){
+   const button=el('button','Setujui');
+   button.onclick=async()=>{
+    if(!confirm('Pastikan pembayaran sudah diterima. Setujui pesanan ini?'))return;
+    try{
+     const result=await api('/api/admin/orders/approve',{
+      method:'POST',body:JSON.stringify({orderId:order.id})
+     });
+     say(result.message);await load();
+    }catch(error){say(error.message)}
+   };
+   action.append(button);
+  }else action.textContent='Selesai';
+
+  tr.append(action);
+  table.append(tr);
+ });
+ if(!adminData.orders.length)root.textContent='Belum ada pesanan.';
+ else root.append(table);
+}
+
+function renderUsers(){
+ const root=document.getElementById('users');
+ root.replaceChildren();
+ const table=el('table');
+ const head=el('tr');
+ ['Email','Peran','Masa Aktif','Tambah Hari','Aksi'].forEach(x=>head.append(el('th',x)));
+ table.append(head);
+
+ adminData.users.forEach(user=>{
+  const tr=el('tr');
+  tr.append(el('td',user.email),el('td',user.role),el('td',date(user.activeUntil)));
+
+  const days=el('td');
+  const input=el('input');input.type='number';input.min='1';input.placeholder='Jumlah hari';
+  days.append(input);
+
+  const action=el('td');
+  const button=el('button','Tambah Masa Aktif');
+  button.onclick=async()=>{
+   const value=Number(input.value);
+   if(!Number.isInteger(value)||value<1){
+    say('Masukkan jumlah hari yang valid.');return;
+   }
+   try{
+    const result=await api('/api/admin/users/extend',{
+     method:'POST',
+     body:JSON.stringify({userId:user.id,days:value})
+    });
+    say(result.message);await load();
+   }catch(error){say(error.message)}
+  };
+  action.append(button);
+  tr.append(days,action);
+  table.append(tr);
+ });
+ root.append(table);
+}
+
+document.getElementById('logout').onclick=async e=>{
+ e.preventDefault();
+ await fetch('/api/logout',{method:'POST',credentials:'same-origin'});
+ location.href='/login.html';
+};
+
+load();
+</script>
+</body>
+</html>
