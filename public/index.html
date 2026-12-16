@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SHERAA PROXY</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090910;color:#fff;font-family:Arial;padding:18px}
+.main{max-width:650px;margin:25px auto}
+header{padding:15px 0 25px}
+h1{color:#b78aff;margin:0;font-size:28px}
+.sub{color:#888;font-size:11px;margin-top:8px}
+.card{background:#13121e;border:1px solid #30283e;border-radius:15px;padding:19px;margin-bottom:16px}
+h3{font-size:14px;color:#c5a5ff;margin:0 0 17px}
+label{display:block;font-size:12px;color:#aaa;margin:13px 0 7px}
+input{width:100%;padding:13px;background:#090910;border:1px solid #383247;border-radius:9px;color:white;outline:none}
+input:focus{border-color:#a66bff}
+button{width:100%;padding:13px;border:0;border-radius:9px;background:#9148e5;color:white;font-weight:bold;margin-top:12px}
+.secondary{background:#292438}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.result{padding:15px;background:#090910;border:1px solid #50376b;border-radius:10px;overflow-wrap:anywhere;font-size:13px;line-height:1.8}
+.status{font-size:12px;color:#aaa;margin-top:12px}
+.green{color:#62e6a2}
+small{font-size:11px;color:#888}
+@media(max-width:430px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="main">
+<header>
+<h1>SHERAA PROXY</h1>
+<div class="sub">RESIDENTIAL PROXY · IP LOOKUP · GENERATOR</div>
+</header>
+
+<div class="card">
+<h3>01 / ACCOUNT SETTINGS</h3>
+<label>DataImpulse Username</label>
+<input id="username" placeholder="Masukkan username DataImpulse">
+<button class="secondary" onclick="saveUsername()">SAVE USERNAME</button>
+<small>Username disimpan di browser perangkat ini.</small>
+</div>
+
+<div class="card">
+<h3>02 / IP LOOKUP</h3>
+<label>IP Address</label>
+<input id="ip" placeholder="Contoh: 103.155.190.126">
+<button onclick="lookup()">SEARCH IP</button>
+<div id="status" class="status">Menunggu IP Address...</div>
+</div>
+
+<div class="card">
+<h3>03 / IP INFORMATION</h3>
+<div class="grid">
+<div>
+<label>Country</label>
+<input id="countryName" placeholder="Country">
+</div>
+<div>
+<label>Country Code</label>
+<input id="country" placeholder="id">
+</div>
+<div>
+<label>State / Region</label>
+<input id="state" placeholder="eastjava">
+</div>
+<div>
+<label>City</label>
+<input id="city" placeholder="blitar">
+</div>
+<div>
+<label>ASN</label>
+<input id="asn" placeholder="141067">
+</div>
+</div>
+<small>Data otomatis dari IP Lookup. Semua kolom dapat diedit.</small>
+</div>
+
+<div class="card">
+<h3>04 / GENERATED USERNAME</h3>
+<div id="output" class="result">Hasil generated akan muncul di sini.</div>
+<button onclick="generate()">GENERATE</button>
+<button class="secondary" onclick="copyResult()">COPY GENERATED</button>
+</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+$('username').value =
+localStorage.getItem('sheraa_username') || '';
+
+function saveUsername(){
+  const value = $('username').value.trim();
+  if(!value) return alert('Username belum diisi');
+
+  localStorage.setItem('sheraa_username',value);
+  alert('Username berhasil disimpan');
+}
+
+// Mempertahankan SELURUH nama lokasi.
+// Tidak menghapus East, West, Central, North, South, dll.
+function formatLocation(value){
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g,'')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g,'');
+}
+
+async function lookup(){
+  const ip = $('ip').value.trim();
+
+  if(!ip) return alert('Masukkan IP Address');
+
+  $('status').textContent = 'Sedang mencari informasi IP...';
+
+  try{
+    const response = await fetch(
+      '/api/lookup?ip='+encodeURIComponent(ip)
+    );
+
+    const data = await response.json();
+
+    if(!response.ok){
+      throw new Error(
+        typeof data === 'string' ? data :
+        data.message || 'IP Lookup gagal'
+      );
+    }
+
+    $('countryName').value = data.country || '';
+    $('country').value = formatLocation(data.country_code);
+    $('state').value = formatLocation(data.state);
+    $('city').value = formatLocation(data.city);
+    $('asn').value = String(data.asn || '')
+      .replace(/^AS/i,'');
+
+    $('status').innerHTML =
+      '<span class="green">LOOKUP BERHASIL</span>';
+
+    generate();
+
+  }catch(error){
+    $('status').textContent = 'ERROR: '+error.message;
+  }
+}
+
+function generate(){
+  const username = $('username').value.trim();
+
+  if(!username){
+    return alert('Masukkan username DataImpulse');
+  }
+
+  const country = formatLocation($('country').value);
+  const state = formatLocation($('state').value);
+  const city = formatLocation($('city').value);
+  const asn = $('asn').value.trim().replace(/^AS/i,'');
+
+  if(!country || !state || !city || !asn){
+    return alert('Country, State, City, dan ASN harus lengkap');
+  }
+
+  const generated =
+    username +
+    '__cr.' + country +
+    ';state.' + state +
+    ';city.' + city +
+    ';asn.' + asn;
+
+  $('output').textContent = generated;
+}
+
+async function copyResult(){
+  const value = $('output').textContent;
+
+  if(value.includes('akan muncul')){
+    return alert('Generate terlebih dahulu');
+  }
+
+  try{
+    await navigator.clipboard.writeText(value);
+    alert('Berhasil disalin');
+  }catch{
+    alert('Gagal menyalin. Salin hasil secara manual.');
+  }
+}
+</script>
+</body>
+</html>
